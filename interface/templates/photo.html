@@ -1,0 +1,9 @@
+{# The recipe's photo from the original website (data/recipe_images.csv).
+   Without a photo, or if it doesn't load, the pizza illustration is shown. #}
+{% set placeholder = url_for('static', filename='placeholder.png') %}
+{% if r.image %}
+<img class="photo" src="{{ r.image }}" alt="{{ r.title }}" loading="lazy" referrerpolicy="no-referrer"
+     onerror="this.onerror=null; this.src='{{ placeholder }}'; this.classList.remove('photo');">
+{% else %}
+<img src="{{ placeholder }}" alt="Recipe placeholder displaying a slice of pizza">
+{% endif %}

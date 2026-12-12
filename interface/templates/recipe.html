@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ r.title }} – Slice</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='recipe.css') }}">
+    </head>
+
+    <body>
+        <header>
+            <nav>
+                <a href="{{ url_for('home') }}" class="logo">Slice<span class="logo-dot"></span></a>
+                <a href="{{ back }}" class="back">← Back to results</a>
+            </nav>
+        </header>
+
+        <section class="recipe">
+            <div class="recipe-img">
+                {% include "photo.html" %}
+            </div>
+
+            <div class="recipe-info">
+                {# the datasets have no author yet: the line shows "Author · Website" when one is added #}
+                <p class="byline">{% if r.author %}{{ r.author }} <span class="separator">·</span> {% endif %}{{ r.source }}</p>
+                <h1>{{ r.title }}</h1>
+                {% if r.description %}<p class="description">{{ r.description }}</p>{% endif %}
+
+                {% if r.diets %}
+                <div class="tags">
+                    {% for d in r.diets %}<span class="tag diet">{{ d }}</span>{% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="details">
+                    <div class="detail">
+                        <span class="label">Cooking time</span>
+                        <span class="value">{{ r.time|duration }}</span>
+                    </div>
+                    <div class="detail">
+                        <span class="label">Difficulty</span>
+                        <span class="value">{{ r.difficulty or '–' }}</span>
+                    </div>
+                    <div class="detail">
+                        <span class="label">Ingredients</span>
+                        <span class="value">{{ r.n_ingredients }}</span>
+                    </div>
+                    <div class="detail">
+                        <span class="label">Website</span>
+                        <span class="value">{{ r.source }}</span>
+                    </div>
+                </div>
+
+                <a href="{{ r.url }}" class="original" target="_blank" rel="noopener">View original recipe ↗</a>
+            </div>
+        </section>
+
+        <section class="instructions">
+            <div class="ingredients">
+                <span class="kicker">What you'll need</span>
+                <h2>Ingredients</h2>
+                <p class="count">{{ r.n_ingredients }} ingredient{{ '' if r.n_ingredients == 1 else 's' }}</p>
+                <ul>
+                    {% for item in r.ingredients %}
+                    {% if item.header %}
+                    <li class="group">{{ item.text|lower|capitalize }}</li>
+                    {% else %}
+                    <li>{{ item.text }}</li>
+                    {% endif %}
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="method">
+                <span class="kicker">Step by step</span>
+                <h2>How to make it</h2>
+                <p class="method-text">The full method, step by step, is on the original recipe page on {{ r.source }}.</p>
+                {% if r.source == "Great British Chefs" %}
+                <p class="method-note">Great British Chefs shows a limited number of recipes for free; after that it asks you to sign in or become a member (students can join for free).</p>
+                {% endif %}
+                <a href="{{ r.url }}" class="original" target="_blank" rel="noopener">Read the method on {{ r.source }} ↗</a>
+
+                {% if r.keywords %}
+                <div class="good-to-know">
+                    <span class="label">Good to know</span>
+                    <div class="tags">
+                        {% for k in r.keywords %}<span class="tag light">{{ k }}</span>{% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <footer>
+            <div class="left">
+                <a href="{{ url_for('home') }}" class="footer-logo">Slice<span class="footer-logo-dot"></span></a>
+                <p>Good pizza starts with a good recipe.</p>
+            </div>
+            <p class="project-label">Information Retrieval project · USI 2026/27</p>
+        </footer>
+
+        <script>
+            const section = document.querySelector('.instructions');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        section.classList.add('visible');
+                        observer.unobserve(section);
+                    }
+                });
+            }, { threshold: 0.15 });
+            observer.observe(section);
+        </script>
+    </body>
+</html>

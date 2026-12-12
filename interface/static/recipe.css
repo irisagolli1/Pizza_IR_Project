@@ -1,0 +1,464 @@
+/* RECIPE STYLES */
+
+/* Header */
+.back {
+    color: var(--tomato);
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.back:hover {
+    text-decoration: underline;
+}
+
+/* Recipe */
+.recipe {
+    width: 80%;
+    margin: 60px auto 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 50px;
+}
+
+.recipe-img {
+    flex: 1;
+    min-width: 0;
+    height: 480px;
+    border-radius: 18px;
+    overflow: hidden;
+    background-color: var(--tomato);
+}
+
+.recipe-img img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* real photos fill the box; the pizza illustration stays whole */
+.recipe-img img.photo {
+    object-fit: cover;
+}
+
+.recipe-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    color: var(--cream);
+}
+
+/* author · website (plain text: the link is the "View original recipe" button) */
+.byline {
+    text-transform: uppercase;
+    font-family: var(--sans);
+    letter-spacing: 3px;
+    font-size: 12px;
+    font-weight: bold;
+    color: var(--basil);
+}
+
+.separator {
+    color: var(--cream-dark);
+    margin: 0 6px;
+}
+
+h1 {
+    font-family: var(--serif);
+    font-weight: normal;
+    font-size: 55px;
+    line-height: 1.05;
+}
+
+.description {
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--cream-dark);
+}
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tag {
+    background-color: var(--cream);
+    color: var(--wood);
+    font-family: var(--sans);
+    font-size: 12px;
+    padding: 7px 13px;
+    border-radius: 30px;
+    border: 1px solid var(--cream-dark);
+}
+
+/* diet tags (Vegetarian, Vegan, Gluten-free) are green */
+.tag.diet {
+    color: var(--basil);
+    background-color: #eef5ec;
+    border-color: #ccdfc9;
+}
+
+.details {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    padding: 18px 0;
+    border-top: .5px solid var(--cream-dark);
+    border-bottom: .5px solid var(--cream-dark);
+}
+
+.detail {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 14px;
+    border-right: .5px solid var(--cream-dark);
+}
+
+.detail:first-child {
+    padding-left: 0;
+}
+
+.detail:last-child {
+    border-right: none;
+}
+
+.label {
+    text-transform: uppercase;
+    font-family: var(--sans);
+    letter-spacing: 2px;
+    font-size: 10px;
+    color: var(--cream-dark);
+}
+
+.value {
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.rate {
+    color: var(--gold);
+}
+
+.number {
+    color: var(--cream-dark);
+    font-weight: normal;
+}
+
+.original {
+    font-family: var(--sans);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--cream);
+    background-color: var(--tomato);
+    padding: 15px 26px;
+    border-radius: 10px;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.original:hover {
+    transform: translateY(-1px);
+    background-color: var(--tomato-dark);
+}
+
+/* Ingredients and method */
+.instructions {
+    background-color: var(--cream-dark);
+    width: 80%;
+    margin: 80px auto 40px;
+    padding: 40px;
+    display: flex;
+    flex-direction: row;
+    gap: 60px;
+    opacity: 0;
+    transform: translateY(80px);
+    transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.instructions.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* people who turned off animations in their Mac settings see it without movement */
+@media (prefers-reduced-motion: reduce) {
+    .instructions {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+}
+
+.ingredients {
+    flex: 2;
+    min-width: 0;
+}
+
+.method {
+    flex: 3;
+    min-width: 0;
+}
+
+.kicker {
+    color: var(--tomato);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.kicker::after {
+    content: '';
+    width: 60px;
+    height: 1px;
+    background: var(--tomato);
+}
+
+h2 {
+    font-family: var(--serif);
+    font-size: 35px;
+    margin-top: 5px;
+}
+
+.count {
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--muted);
+    padding: 8px 0 16px;
+    border-bottom: .5px solid var(--border);
+}
+
+.ingredients ul {
+    list-style: none;
+}
+
+.ingredients li {
+    position: relative;
+    padding: 12px 0 12px 18px;
+    border-bottom: .5px solid var(--border);
+    font-family: var(--sans);
+    font-size: 15px;
+    color: var(--wood);
+}
+
+.ingredients li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 19px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--tomato);
+}
+
+.method ol {
+    list-style: none;
+    margin-top: 16px;
+}
+
+.method li {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 16px 0;
+    border-bottom: .5px solid var(--border);
+}
+
+.step {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background-color: var(--tomato);
+    color: var(--cream);
+    font-family: var(--serif);
+    font-size: 16px;
+}
+
+.method li p {
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--wood);
+}
+
+/* MOBILE VERSION */
+@media (max-width: 1100px) {
+    nav {
+        width: 90%;
+    }
+
+    .recipe {
+        width: 90%;
+        gap: 30px;
+    }
+
+    .recipe-img {
+        height: 400px;
+    }
+
+    h1 {
+        font-size: 45px;
+    }
+
+    .instructions {
+        width: 90%;
+        gap: 40px;
+    }
+}
+
+@media (max-width: 760px) {
+    .back {
+        font-size: 12px;
+    }
+
+    .recipe {
+        flex-direction: column;
+        align-items: stretch;
+        margin-top: 30px;
+    }
+
+    .recipe-img {
+        flex: none;
+        height: 300px;
+    }
+
+    h1 {
+        font-size: 38px;
+    }
+
+    .description {
+        font-size: 15px;
+    }
+
+    .details {
+        flex-wrap: wrap;
+        row-gap: 14px;
+    }
+
+    .detail {
+        flex: 0 0 50%;
+    }
+
+    .detail:nth-child(2) {
+        border-right: none;
+    }
+
+    .detail:nth-child(3) {
+        padding-left: 0;
+    }
+
+    .instructions {
+        flex-direction: column;
+        padding: 28px 22px;
+        margin-top: 50px;
+    }
+
+    h2 {
+        font-size: 28px;
+    }
+}
+
+@media (max-width: 430px) {
+    .recipe-img {
+        height: 230px;
+    }
+
+    h1 {
+        font-size: 32px;
+    }
+
+    .byline {
+        font-size: 10px;
+    }
+
+    .original {
+        width: 100%;
+        text-align: center;
+        font-size: 14px;
+    }
+
+    .kicker {
+        font-size: 10px;
+    }
+
+    h2 {
+        font-size: 23px;
+    }
+
+    .ingredients li,
+    .method li p {
+        font-size: 14px;
+    }
+}
+
+/* section titles inside the ingredients (e.g. "Dough", "Tomato sauce" on Jamie Oliver) */
+.ingredients li.group {
+    padding-left: 0;
+    padding-top: 20px;
+    color: var(--tomato);
+    font-weight: bold;
+    border-bottom: none;
+}
+
+.ingredients li.group::before {
+    display: none;
+}
+
+/* "How to make it": the datasets have no method steps, so we send the user to the original page */
+.method-text {
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--wood);
+    margin: 16px 0 20px;
+}
+
+.method .original {
+    display: inline-block;
+}
+
+.good-to-know {
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: .5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.good-to-know .label {
+    color: var(--muted);
+}
+
+.tag.light {
+    background-color: var(--cream);
+    border-color: var(--border);
+}
+
+/* note under "How to make it" for websites with a membership */
+.method-note {
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin: -8px 0 20px;
+}

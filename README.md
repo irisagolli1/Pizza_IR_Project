@@ -55,7 +55,7 @@ Recipes with unknown cooking times are excluded when the cooking time filter is 
 
 ### Result Snippets
 
-The planned interface displays short text snippets containing relevant information from each recipe, with query terms highlighted.
+Each result in the interface shows a short extract of the recipe (a Google-style snippet) with the query terms highlighted. See section 5.
 
 ### Rocchio Relevance Feedback
 
@@ -67,7 +67,7 @@ The project is designed to collect pizza recipes from three online sources:
 
 - BBC Good Food
 - Jamie Oliver
-- Great British Chefs (pending confirmation and integration)
+- Great British Chefs
 
 Recipe information is collected and organized into structured datasets for use by the search engine.
 
@@ -179,6 +179,64 @@ When official difficulty metadata is unavailable, difficulty is estimated using 
 
 **Data limitations:** Difficulty classifications are heuristic estimates. Missing dietary categories are not inferred. One recipe has missing cooking time. Recipe keywords were not collected. The crawler covers recipes discovered on the initial pizza category page rather than verified exhaustive website coverage.
 
+### Great British Chefs Dataset
+
+The Great British Chefs collection was retrieved using Python, Requests and BeautifulSoup, with the same approach as the BBC scraper (it reuses its helper functions). Recipe information was extracted from structured JSON-LD metadata.
+
+The pizza collection page only shows the first recipes, because the others are loaded with a "Load more" button (JavaScript). For this reason the crawler also reads the yearly sitemaps of the website (`sitemap-YEAR-recipes.xml`), which list every recipe, and keeps the URLs containing a pizza word (pizza, calzone, focaccia, flatbread, pide, ...). The URLs found are saved in `scraping/gbc_urls.txt`.
+
+The crawler checks robots.txt and waits two seconds between recipe page requests.
+
+Food Network was the first choice for the third source, but from Italy foodnetwork.com redirects to the Italian website (foodnetwork.it), so it was replaced by Great British Chefs.
+
+The collected dataset contains **71 recipes**.
+
+Dataset:
+
+`data/great_british_chefs.csv` (and `.json`)
+
+### Great British Chefs Data Processing
+
+- Same columns as the BBC Good Food and Jamie Oliver datasets.
+- Recipe IDs beginning with GBC (GBC001, GBC002, ...).
+- Cooking time in minutes (total time, or preparation + cooking time).
+- Difficulty read from the tag shown on each recipe page (Easy, Medium, Hard), or Unknown.
+- Dietary categories decided from the ingredients, in the same format as the Jamie Oliver dataset: "Vegetarian Diet", "Vegan Diet" and "Gluten Free Diet" joined with " | ", or "Unknown" when the recipe contains meat or fish.
+- Recipes without a title, description, ingredients or cooking time are skipped.
+- Duplicate URLs and duplicate titles are removed (the same recipe was published twice, once with an "-old" URL).
+
+### Great British Chefs Dataset Validation
+
+The dataset is checked with `scraping/check_gbc_dataset.py`.
+
+| Metric | Result |
+|---|---:|
+| Total recipes | 71 |
+| Duplicate URLs | 0 |
+| Duplicate titles | 0 |
+| Missing values | 12 (keywords only) |
+
+Difficulty distribution:
+
+| Difficulty | Recipes |
+|---|---:|
+| Easy | 58 |
+| Medium | 13 |
+| Hard | 0 |
+| Unknown | 0 |
+
+**Data limitations:** dietary categories are decided automatically from the ingredients, so optional ingredients also count (for example "prosciutto, optional" makes a recipe not vegetarian). Gluten-free is only set when the recipe says so. Great British Chefs shows a limited number of recipes for free; after that it asks visitors to sign in or become a member (a free student membership is available), so a user following the link to the original recipe may be asked to sign in. Only freely available page data (title, description, ingredients, times, difficulty) is collected.
+
+### Recipe Images
+
+The agreed dataset structure has no image field, so the recipe photos are stored in a separate file instead of changing the datasets:
+
+`data/recipe_images.csv` (columns: `id`, `image_url`)
+
+`scraping/collect_images.py` opens the original page of every recipe in the three datasets and reads the main image from the JSON-LD recipe data, or from the page's `og:image` tag. It checks robots.txt and waits two seconds between requests. Running it again only retries the recipes that still have no image.
+
+The interface shows the photo of each recipe and uses a pizza illustration when there is no photo or it cannot be loaded.
+
 ### Combined Dataset
 
 The search engine currently indexes:
@@ -187,7 +245,8 @@ The search engine currently indexes:
 |---|---:|
 | BBC Good Food | 40 |
 | Jamie Oliver | 30 |
-| Total | 70 |
+| Great British Chefs | 71 |
+| Total | 141 |
 
 All recipes are indexed within a shared TF-IDF feature space.
 
@@ -226,7 +285,46 @@ The search engine integrates the Rocchio implementation by mapping relevant and 
 
 Cosine similarity is recalculated using the updated query vector to produce a revised ranking.
 
-## 5. Testing and Results
+## 5. Result Snippets
+
+Each search result shows a short extract of the recipe (a Google-style snippet) with the query words highlighted. It is implemented in `snippets/snippets.py` (function `make_snippet`).
+
+The algorithm:
+
+1. Join the recipe text: description, method steps (if available) and ingredients. The ingredients are read in every format used in `data/`: a list (JSON), a list written as text (BBC and Great British Chefs CSV) and a list separated by " | " (Jamie Oliver CSV, whose section headers such as "DOUGH" are skipped).
+2. Normalise the words of the text and of the query in the same way: lowercase, no punctuation, simple plurals removed (pizzas -> pizza, tomatoes -> tomato). Stop words such as "the" and "with" are ignored.
+3. Slide a window of 30 words over the text and score each position:
+
+   score = 100 × (number of different query words in the window) + (total number of matches)
+
+   A window containing different query words is preferred to one that repeats the same word. On ties, the window whose first match is closest to its start wins, so the highlighted words are not cut by the 3-line limit of the interface.
+4. If a sentence starts up to 8 words before the chosen window, the snippet starts there.
+5. The text is HTML-escaped and every query word is wrapped in `<mark>` (highlighted). "…" is added where the text was cut.
+6. If no query word appears in the text, the first 30 words are shown.
+
+**Limitation:** the normalisation does not do full stemming, so for example "baking" does not match "bake".
+
+## 6. User Interface
+
+The interface is a Flask web application in the `interface/` folder (`app.py`, `templates/` and `static/`). It connects all the parts of the project:
+
+- the search engine (`search_engine/search.py`) loads the datasets (passed with `dataset_paths`, including Great British Chefs when it has been collected), ranks the recipes with TF-IDF and cosine similarity and applies the filters;
+- the relevance feedback (`relevance_feedback/rocchio.py`) is used by the search engine when the user marks results;
+- the snippets (`snippets/snippets.py`) are generated for every result.
+
+Pages:
+
+- **Home** (`/`) – search bar, example searches and four recipes to try (one from each website first).
+- **Results** (`/search?q=...`) – results ranked by the search engine, 10 per page, each with its snippet, cooking time, difficulty and dietary categories.
+  - Filters: maximum cooking time (30, 60 or 120 minutes), difficulty (Easy, Medium, Hard) and diet (Vegetarian, Vegan, Gluten-free), one choice each, like the parameters of the search engine. Next to each option, the number of results it would give.
+  - Relevance feedback: every result has "Relevant" / "Not relevant" buttons. "Refine results" sends the choices to the search engine, which updates the query with the Rocchio algorithm. The votes are kept when changing page or filters, and "Reset" removes them.
+- **Recipe** (`/recipe/<id>`) – website, title, description, dietary categories, cooking time, difficulty, number of ingredients, the ingredients list (with the section headers of the Jamie Oliver recipes) and a link to the original recipe. The datasets do not contain the method steps, so the page links to the original website for them.
+
+Every recipe shows its photo from the original website (see "Recipe Images"), or a pizza illustration when there is none. On Great British Chefs recipes, a note explains that the website may ask for a membership.
+
+The design was first prototyped in Figma and then written in HTML and CSS. The pages adapt to tablets and phones (1100px, 760px and 430px).
+
+## 7. Testing and Results
 
 ### Rocchio Unit Tests
 
@@ -280,15 +378,37 @@ The search engine was tested using the combined dataset of 70 recipes.
 
 **Total automated search engine tests: 12/12 passed.**
 
+### Snippet Tests
+
+The snippet algorithm was tested with 9 unit tests (`snippets/test_snippets.py`):
+
+| Test | Result |
+|---|---|
+| Word normalisation | Passed |
+| Highlighting with punctuation | Passed |
+| HTML escaping | Passed |
+| Choice of the best window | Passed |
+| Recipe without matches | Passed |
+| Matches in the ingredients | Passed |
+| Empty recipe | Passed |
+| Ingredient formats of all datasets | Passed |
+| Jamie Oliver section headers skipped | Passed |
+
+**Total snippet tests: 9/9 passed.**
+
+It was also tested on the BBC Good Food dataset (`snippets/test_bbc_snippets.py`). For the query "vegetarian pizza with tomato and cheese", the first result "Spinach & blue cheese pizza" gets the snippet:
+
+"This **vegetarian** **pizza** is super-quick to make because the base is yeast free. Packed with spinach, walnuts, mushrooms and blue **cheese**, it's super-tasty too. …"
+
 ### Code Quality
 
-The Jamie Oliver scraper, data cleaner, search engine and automated search engine tests passed Flake8 inspection without reported violations.
+The Jamie Oliver scraper, data cleaner, search engine and automated search engine tests passed Flake8 inspection without reported violations. The Great British Chefs scraper, the image collector, the snippets and their tests, and the web application also passed Flake8 inspection without reported violations.
 
 ### Testing Limitations
 
 These technical tests establish functional correctness but do not constitute a formal evaluation of retrieval effectiveness or usability.
 
-## 6. Technologies Used
+## 8. Technologies Used
 
 - Python 3
 - Requests
@@ -298,11 +418,14 @@ These technical tests establish functional correctness but do not constitute a f
 - Scikit-learn
 - TF-IDF
 - Cosine Similarity
+- Flask (web application)
+- HTML and CSS (user interface)
+- Figma (interface prototype)
 - Rocchio Relevance Feedback
 - Unittest
 - Flake8
 
-## 7. Installation and Setup
+## 9. Installation and Setup
 
 ### Requirements
 
@@ -339,7 +462,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## 8. Running the Tests
+## 10. Running the Tests
 
 Run the following commands from the main project directory.
 
@@ -373,6 +496,24 @@ python scraping/jamie_oliver_scraper.py
 python scraping/jamie_oliver_cleaner.py
 ```
 
+### Collect Great British Chefs Recipes
+
+```bash
+python scraping/gbc_scraper.py
+```
+
+### Validate Great British Chefs Dataset
+
+```bash
+python scraping/check_gbc_dataset.py
+```
+
+### Collect Recipe Images
+
+```bash
+python scraping/collect_images.py
+```
+
 ### Run Search Engine Demonstrations
 
 ```bash
@@ -383,6 +524,18 @@ python search_engine/search.py
 
 ```bash
 python search_engine/test_search.py
+```
+
+### Test Result Snippets
+
+```bash
+python snippets/test_snippets.py
+```
+
+### Test Snippets with BBC Recipes
+
+```bash
+python snippets/test_bbc_snippets.py
 ```
 
 ### Code Quality Inspection
@@ -397,17 +550,22 @@ Run the inspection:
 
 ```bash
 python -m flake8 scraping/jamie_oliver_scraper.py scraping/jamie_oliver_cleaner.py search_engine/search.py search_engine/test_search.py
+python -m flake8 scraping/gbc_scraper.py scraping/check_gbc_dataset.py scraping/collect_images.py snippets interface/app.py
 ```
 
-## 9. Running the Application
+## 11. Running the Application
 
-The search engine is operational with the BBC Good Food and Jamie Oliver datasets.
+From the main project folder, with the virtual environment active:
 
-The complete application startup command will be added after the third dataset and user interface have been integrated.
+```bash
+python interface/app.py
+```
 
-**Application startup command:** Pending final integration.
+Then open http://127.0.0.1:5000 in the browser.
 
-## 10. Project Evaluation
+The application uses the BBC Good Food, Jamie Oliver and (once collected) Great British Chefs datasets.
+
+## 12. Project Evaluation
 
 The completed system will be evaluated by three students.
 
@@ -422,11 +580,11 @@ The evaluation will consider:
 
 The observations and feedback from the three students will be included in the final project report.
 
-## 11. Project Contributors
+## 13. Project Contributors
 
 - Iris Agolli – BBC Good Food data collection and Rocchio relevance feedback.
 - Amos Disha – Jamie Oliver data collection, dataset preprocessing, TF-IDF, cosine similarity, recipe filtering and automated search engine testing.
-- Sofia Mamone – User interface and result snippets.
+- Sofia Mamone – Great British Chefs data collection, user interface, result snippets and integration of the components in the web application.
 
 ### Technical Documentation
 
@@ -434,8 +592,9 @@ Additional implementation details are available in:
 
 - `documentation/notes_iris.md`
 - `documentation/notes_amos.md`
+- `documentation/notes_sofia.md`
 
-## 12. Conclusion
+## 14. Conclusion
 
 The project combines recipe data collection, information retrieval techniques and user relevance feedback to create a specialized pizza recipe search system.
 

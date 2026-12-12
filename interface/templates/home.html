@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Slice – All your favourite recipes</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">
+    </head>
+
+    <body>
+        <header>
+            <nav>
+                <a href="{{ url_for('home') }}" class="logo">Slice<span class="logo-dot"></span></a>
+                <div class="source-note"><span class="source-dot"></span>Searching {{ n_sources }} trusted cooking sites</div>
+            </nav>
+        </header>
+
+        <section class="homescreen">
+            <span class="hero-kicker">Find your perfect recipe</span>
+            <h1>Every great pizza recipe, <br><span>one search away.</span></h1>
+
+            <form action="{{ url_for('search') }}" method="get">
+                <label for="search-bar" class="search-label">Search the best recipes from trusted cooking websites. Compare ingredients, cooking time and difficulty at a glance.</label>
+                <div class="search">
+                    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+                    </svg>
+                    <input type="search" id="search-bar" name="q" placeholder="Search pizza recipes — e.g. neapolitan dough, vegan, pepperoni...">
+                    <input type="submit" value="Search">
+                </div>
+            </form>
+
+            <div class="example-row">
+                <span>Try searching</span>
+                {% for example in examples %}
+                <a href="{{ url_for('search', q=example) }}" class="example">{{ example }}</a>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="suggestions">
+            <span class="favorites">From our sources</span>
+            <div class="row">
+                <h2>Recipes to try</h2>
+                <a href="{{ url_for('search', q='pizza') }}" class="browse">Browse all recipes →</a>
+            </div>
+            <div class="grid">
+                {% for r in featured %}
+                <div class="popular">
+                    <div class="popular-img">
+                        {% include "photo.html" %}
+                    </div>
+                    <div class="popular-info">
+                        <a href="{{ r.url }}" class="website" target="_blank" rel="noopener">{{ r.source }}</a>
+                        <h3><a href="{{ url_for('recipe', recipe_id=r.id) }}" class="popular-link">{{ r.title }}</a></h3>
+                        <div class="meta">
+                            {% if r.difficulty %}<span class="level">{{ r.difficulty }}</span>{% endif %}
+                            <span class="time">{{ r.time|duration }}</span>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <footer>
+            <div class="left">
+                <a href="{{ url_for('home') }}" class="footer-logo">Slice<span class="footer-logo-dot"></span></a>
+                <p>Good pizza starts with a good recipe.</p>
+            </div>
+            <p class="project-label">Information Retrieval project · USI 2026/27</p>
+        </footer>
+
+        <script>
+            const section = document.querySelector('.suggestions');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        section.classList.add('visible');
+                        observer.unobserve(section);
+                    }
+                });
+            }, { threshold: 0.15 });
+            observer.observe(section);
+        </script>
+    </body>
+</html>

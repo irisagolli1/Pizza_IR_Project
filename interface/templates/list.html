@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ query }} – Slice</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='list.css') }}">
+    </head>
+
+    <body>
+        <header>
+            <nav>
+                <a href="{{ url_for('home') }}" class="logo">Slice<span class="logo-dot"></span></a>
+
+                <!-- a new search starts without filters and without feedback -->
+                <form class="search-form" action="{{ url_for('search') }}" method="get">
+                    <div class="search">
+                        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+                        </svg>
+                        <input type="search" id="search-bar" name="q" value="{{ query }}" placeholder="Search pizza recipes..." aria-label="Search pizza recipes">
+                        <input type="submit" value="Search">
+                    </div>
+                </form>
+
+                <button type="button" class="filters-button">Filters{% if max_time or difficulty or diet %} •{% endif %}</button>
+            </nav>
+        </header>
+
+        <main class="layout">
+            <!-- Filters: cooking time, difficulty, diet (search engine by Amos) -->
+            <form class="filters" action="{{ url_for('search') }}" method="get">
+                <input type="hidden" name="q" value="{{ query }}">
+                {% for recipe_id, vote in votes.items() %}
+                <input type="hidden" name="vote-{{ recipe_id }}" value="{{ vote }}">
+                {% endfor %}
+
+                <div class="filters-title">
+                    <h2>Filters</h2>
+                    <a href="{{ clear_filters }}" class="clear">Clear</a>
+                </div>
+
+                <div class="filter-group">
+                    <h3>Cooking time</h3>
+                    <label class="option"><input type="radio" name="time" value="" {% if not max_time %}checked{% endif %}><span class="radio"></span>Any</label>
+                    {% for limit, label in time_options %}
+                    <label class="option"><input type="radio" name="time" value="{{ limit }}" {% if max_time == limit %}checked{% endif %}><span class="radio"></span>{{ label }}<span class="count">{{ counts.time[limit] }}</span></label>
+                    {% endfor %}
+                </div>
+
+                <div class="filter-group">
+                    <h3>Difficulty</h3>
+                    <label class="option"><input type="radio" name="difficulty" value="" {% if not difficulty %}checked{% endif %}><span class="radio"></span>Any</label>
+                    {% for level in difficulties %}
+                    <label class="option"><input type="radio" name="difficulty" value="{{ level }}" {% if difficulty == level %}checked{% endif %}><span class="radio"></span>{{ level }}<span class="count">{{ counts.difficulty[level] }}</span></label>
+                    {% endfor %}
+                </div>
+
+                <div class="filter-group">
+                    <h3>Diet</h3>
+                    <label class="option"><input type="radio" name="diet" value="" {% if not diet %}checked{% endif %}><span class="radio"></span>Any</label>
+                    {% for value, label in diets %}
+                    <label class="option"><input type="radio" name="diet" value="{{ value }}" {% if diet == value %}checked{% endif %}><span class="radio"></span>{{ label }}<span class="count">{{ counts.diet[value] }}</span></label>
+                    {% endfor %}
+                </div>
+
+                <input type="submit" value="Apply filters" class="apply">
+            </form>
+
+            <!-- Results -->
+            <section class="results">
+                <span class="kicker">Search results</span>
+                <h1>{{ total }} recipe{{ '' if total == 1 else 's' }} for <span>“{{ query }}”</span></h1>
+
+                {% if n_relevant or n_irrelevant %}
+                <div class="refined">
+                    <p>Results refined with your feedback: {{ n_relevant }} relevant, {{ n_irrelevant }} not relevant.</p>
+                    <a href="{{ reset_feedback }}" class="clear">Reset</a>
+                </div>
+                {% endif %}
+
+                {% if not cards %}
+                <div class="empty">
+                    <h2>No pizzas found</h2>
+                    <p>No recipe matches your search{% if max_time or difficulty or diet %} with these filters. Try removing one or two of them{% else %}. Try different or fewer words{% endif %}.</p>
+                    {% if max_time or difficulty or diet %}<a href="{{ clear_filters }}" class="refine">Clear all filters</a>{% endif %}
+                </div>
+                {% else %}
+
+                <!-- Relevance feedback: the user marks results, then refines the search (Rocchio, by Iris) -->
+                <form class="feedback" action="{{ url_for('search') }}" method="get">
+                    <input type="hidden" name="q" value="{{ query }}">
+                    {% if max_time %}<input type="hidden" name="time" value="{{ max_time }}">{% endif %}
+                    {% if difficulty %}<input type="hidden" name="difficulty" value="{{ difficulty }}">{% endif %}
+                    {% if diet %}<input type="hidden" name="diet" value="{{ diet }}">{% endif %}
+                    {# keep the votes given on other pages #}
+                    {% set on_this_page = cards|map(attribute='id')|list %}
+                    {% for recipe_id, vote in votes.items() if recipe_id not in on_this_page %}
+                    <input type="hidden" name="vote-{{ recipe_id }}" value="{{ vote }}">
+                    {% endfor %}
+
+                    <div class="feedback-bar">
+                        <p>Mark the recipes that match what you're looking for, then refine your search.</p>
+                        <input type="submit" value="Refine results" class="refine">
+                    </div>
+
+                    {% for r in cards %}
+                    <div class="result">
+                        <div class="result-img">
+                            {% include "photo.html" %}
+                        </div>
+                        <div class="result-info">
+                            <div class="source">
+                                <a href="{{ r.url }}" class="website" target="_blank" rel="noopener">{{ r.source }}</a>
+                                <span class="url">{{ r.short_url }}</span>
+                            </div>
+                            <h3><a href="{{ url_for('recipe', recipe_id=r.id) }}" class="result-link">{{ r.title_html|safe }}</a></h3>
+                            <!-- Google-style snippet, query words highlighted (snippets/snippets.py) -->
+                            <p class="snippet">{{ r.snippet|safe }}</p>
+                            <div class="tags">
+                                {% if r.time %}<span class="tag">{{ r.time|duration }}</span>{% endif %}
+                                {% if r.difficulty %}<span class="tag">{{ r.difficulty }}</span>{% endif %}
+                                {% for d in r.diets %}<span class="tag diet">{{ d }}</span>{% endfor %}
+                            </div>
+                            <div class="vote">
+                                <label><input type="radio" name="vote-{{ r.id }}" value="relevant" {% if votes.get(r.id) == 'relevant' %}checked{% endif %}><span class="yes">👍 Relevant</span></label>
+                                <label><input type="radio" name="vote-{{ r.id }}" value="not-relevant" {% if votes.get(r.id) == 'not-relevant' %}checked{% endif %}><span class="no">👎 Not relevant</span></label>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </form>
+
+                {% if pages > 1 %}
+                <div class="pages" aria-label="Pages">
+                    {% if page > 1 %}<a href="{{ link(page=page - 1) }}" class="page arrow">←</a>{% endif %}
+                    {% for p in page_numbers %}
+                        {% if not loop.first and p - loop.previtem > 1 %}<span class="dots">…</span>{% endif %}
+                        <a href="{{ link(page=p) }}" class="page {{ 'active' if p == page }}">{{ p }}</a>
+                    {% endfor %}
+                    {% if page < pages %}<a href="{{ link(page=page + 1) }}" class="page arrow">→</a>{% endif %}
+                </div>
+                {% endif %}
+                {% endif %}
+            </section>
+        </main>
+
+        <footer>
+            <div class="left">
+                <a href="{{ url_for('home') }}" class="footer-logo">Slice<span class="footer-logo-dot"></span></a>
+                <p>Good pizza starts with a good recipe.</p>
+            </div>
+            <p class="project-label">Information Retrieval project · USI 2026/27</p>
+        </footer>
+
+        <script>
+            // On phones the filters are hidden: the "Filters" button shows or hides them
+            const filtersButton = document.querySelector('.filters-button');
+            const filters = document.querySelector('.filters');
+            filtersButton.addEventListener('click', () => {
+                filters.classList.toggle('open');
+            });
+        </script>
+    </body>
+</html>
