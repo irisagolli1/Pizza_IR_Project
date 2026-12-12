@@ -1,3 +1,5 @@
+Author: Iris Agolli
+
 ## 1. BBC Good Food Data Collection
 - Source: BBC Good Food
 - Collection URL: https://www.bbcgoodfood.com/recipes/collection/pizza-recipes
