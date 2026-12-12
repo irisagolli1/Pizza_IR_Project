@@ -1,4 +1,5 @@
 import sys
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -14,13 +15,13 @@ from relevance_feedback.rocchio import rocchio_update  # noqa: E402
 
 class PizzaSearchEngine:
 
-    def __init__(self):
-        self.data = self.load_datasets()
+    def __init__(self, dataset_paths=None):
+        self.data = self.load_datasets(dataset_paths)
 
         self.data["search_text"] = (
-            self.data["title"].fillna("") + " " +
-            self.data["description"].fillna("") + " " +
-            self.data["ingredients"].fillna("")
+            self.data["title"] + " " +
+            self.data["description"] + " " +
+            self.data["ingredients"]
         )
 
         self.vectorizer = TfidfVectorizer(
@@ -35,52 +36,99 @@ class PizzaSearchEngine:
 
         print("Search engine initialized.")
         print("Total recipes indexed:", len(self.data))
+        print("\nRecipes by source:")
+        print(self.data["source"].value_counts())
 
-    def load_datasets(self):
-        bbc_path = PROJECT_ROOT / "data" / "bbc_good_food.csv"
-        jamie_path = PROJECT_ROOT / "data" / "jamie_oliver_recipes.csv"
+    def load_datasets(self, dataset_paths=None):
 
-        bbc = pd.read_csv(bbc_path)
-        jamie = pd.read_csv(jamie_path)
+        if dataset_paths is None:
+            dataset_paths = [
+                PROJECT_ROOT / "data" / "bbc_good_food.csv",
+                PROJECT_ROOT / "data" / "jamie_oliver_recipes.csv"
+            ]
 
-        # Normalize Jamie Oliver columns
-        jamie = jamie.rename(
-            columns={"difficulty_level": "difficulty"}
-        )
+        datasets = [
+            pd.read_csv(path)
+            for path in dataset_paths
+        ]
 
-        # Assign unique identifiers
-        jamie.insert(
-            0,
-            "id",
-            [f"JAM{i:03d}" for i in range(1, len(jamie) + 1)]
-        )
-
-        jamie["source"] = "Jamie Oliver"
-
-        # Combine datasets
         combined = pd.concat(
-            [bbc, jamie],
+            datasets,
             ignore_index=True
         )
 
-        # Normalize missing values
-        for column in [
+        required_columns = [
+            "id",
             "title",
             "description",
             "ingredients",
+            "cooking_time",
             "difficulty",
             "dietary_categories",
             "original_url",
             "source"
-        ]:
-            combined[column] = combined[column].fillna("")
+        ]
+
+        missing = [
+            column for column in required_columns
+            if column not in combined.columns
+        ]
+
+        if missing:
+            raise ValueError(
+                f"Missing required columns: {missing}"
+            )
+
+        for column in required_columns:
+            if column != "cooking_time":
+                combined[column] = (
+                    combined[column].fillna("").astype(str)
+                )
 
         combined["cooking_time"] = pd.to_numeric(
             combined["cooking_time"],
             errors="coerce"
         )
 
+        if combined["id"].str.strip().eq("").any():
+            raise ValueError("Missing recipe IDs.")
+
+        if not combined["id"].is_unique:
+            raise ValueError("Duplicate recipe IDs detected.")
+
         return combined
+
+    @staticmethod
+    def normalize_diet(value):
+        value = str(value).lower()
+
+        value = re.sub(
+            r"https?://schema\.org/",
+            "",
+            value
+        )
+
+        value = re.sub(r"[^a-z0-9]", "", value)
+
+        if value.endswith("diet"):
+            value = value[:-4]
+
+        return value
+
+    def matches_diet(self, categories, dietary):
+        requested = self.normalize_diet(dietary)
+
+        categories = re.split(
+            r"[|,;]",
+            str(categories)
+        )
+
+        available = [
+            self.normalize_diet(category)
+            for category in categories
+        ]
+
+        return requested in available
 
     def search(
         self,
@@ -92,10 +140,10 @@ class PizzaSearchEngine:
         relevant_ids=None,
         irrelevant_ids=None
     ):
+
         relevant_ids = relevant_ids or []
         irrelevant_ids = irrelevant_ids or []
 
-        # Apply Rocchio relevance feedback
         if relevant_ids or irrelevant_ids:
 
             relevant_docs = self.data.loc[
@@ -121,7 +169,10 @@ class PizzaSearchEngine:
             ).flatten()
 
         else:
-            query_vector = self.vectorizer.transform([query])
+
+            query_vector = self.vectorizer.transform(
+                [query]
+            )
 
             scores = cosine_similarity(
                 query_vector,
@@ -129,6 +180,7 @@ class PizzaSearchEngine:
             ).flatten()
 
         results = self.data.copy()
+
         results["similarity_score"] = scores
 
         # Cooking time filter
@@ -138,28 +190,29 @@ class PizzaSearchEngine:
             ]
 
         # Difficulty filter
-        if difficulty is not None:
+        if difficulty:
             results = results[
-                results["difficulty"].str.lower()
-                == difficulty.lower()
+                results["difficulty"].str.strip().str.lower()
+                == difficulty.strip().lower()
             ]
 
         # Dietary filter
-        if dietary is not None:
+        if dietary:
             results = results[
-                results["dietary_categories"].str.contains(
-                    dietary,
-                    case=False,
-                    regex=False
+                results["dietary_categories"].apply(
+                    lambda categories: self.matches_diet(
+                        categories,
+                        dietary
+                    )
                 )
             ]
 
-        # Remove irrelevant results
+        # Remove results with zero similarity
         results = results[
             results["similarity_score"] > 0
         ]
 
-        # Rank by cosine similarity
+        # Rank results
         results = results.sort_values(
             "similarity_score",
             ascending=False
@@ -169,6 +222,8 @@ class PizzaSearchEngine:
             [
                 "id",
                 "title",
+                "description",
+                "ingredients",
                 "source",
                 "cooking_time",
                 "difficulty",
@@ -183,12 +238,21 @@ if __name__ == "__main__":
 
     engine = PizzaSearchEngine()
 
-    print("\nTEST 1: Search across both sources")
+    display_columns = [
+        "id",
+        "title",
+        "source",
+        "cooking_time",
+        "difficulty",
+        "similarity_score"
+    ]
+
+    print("\nTEST 1: Standard search")
 
     print(
         engine.search(
             query="tomato mozzarella pizza"
-        ).to_string(index=False)
+        )[display_columns].to_string(index=False)
     )
 
     print("\nTEST 2: Cooking time filter")
@@ -197,17 +261,44 @@ if __name__ == "__main__":
         engine.search(
             query="pizza",
             max_time=30
-        ).to_string(index=False)
+        )[display_columns].to_string(index=False)
     )
 
-    print("\nTEST 3: Rocchio relevance feedback")
+    print("\nTEST 3: Difficulty filter")
+
+    print(
+        engine.search(
+            query="pizza",
+            difficulty="Easy"
+        )[display_columns].to_string(index=False)
+    )
+
+    print("\nTEST 4: Dietary filter")
+
+    print(
+        engine.search(
+            query="pizza",
+            dietary="Vegetarian"
+        )[display_columns].to_string(index=False)
+    )
+
+    print("\nTEST 5: Combined filters")
+
+    print(
+        engine.search(
+            query="pizza",
+            max_time=45,
+            difficulty="Easy",
+            dietary="Vegetarian"
+        )[display_columns].to_string(index=False)
+    )
+
+    print("\nTEST 6: Rocchio relevance feedback")
 
     print(
         engine.search(
             query="pizza",
             relevant_ids=["BBC001", "JAM001"],
             irrelevant_ids=["BBC002"]
-        ).to_string(index=False)
+        )[display_columns].to_string(index=False)
     )
-
-    
