@@ -1,25 +1,20 @@
-import ast
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from relevance_feedback.rocchio import rocchio_update
+from relevance_feedback.rocchio import rocchio_update  # noqa: E402
 
 
 class PizzaSearchEngine:
 
     def __init__(self):
-
         self.data = self.load_datasets()
 
         self.data["search_text"] = (
@@ -41,9 +36,7 @@ class PizzaSearchEngine:
         print("Search engine initialized.")
         print("Total recipes indexed:", len(self.data))
 
-
     def load_datasets(self):
-
         bbc_path = PROJECT_ROOT / "data" / "bbc_good_food.csv"
         jamie_path = PROJECT_ROOT / "data" / "jamie_oliver_recipes.csv"
 
@@ -89,7 +82,6 @@ class PizzaSearchEngine:
 
         return combined
 
-
     def search(
         self,
         query,
@@ -100,10 +92,10 @@ class PizzaSearchEngine:
         relevant_ids=None,
         irrelevant_ids=None
     ):
-
         relevant_ids = relevant_ids or []
         irrelevant_ids = irrelevant_ids or []
 
+        # Apply Rocchio relevance feedback
         if relevant_ids or irrelevant_ids:
 
             relevant_docs = self.data.loc[
@@ -129,7 +121,6 @@ class PizzaSearchEngine:
             ).flatten()
 
         else:
-
             query_vector = self.vectorizer.transform([query])
 
             scores = cosine_similarity(
@@ -138,7 +129,6 @@ class PizzaSearchEngine:
             ).flatten()
 
         results = self.data.copy()
-
         results["similarity_score"] = scores
 
         # Cooking time filter
@@ -157,18 +147,19 @@ class PizzaSearchEngine:
         # Dietary filter
         if dietary is not None:
             results = results[
-                results["dietary_categories"]
-                .str.contains(
+                results["dietary_categories"].str.contains(
                     dietary,
                     case=False,
                     regex=False
                 )
             ]
 
+        # Remove irrelevant results
         results = results[
             results["similarity_score"] > 0
         ]
 
+        # Rank by cosine similarity
         results = results.sort_values(
             "similarity_score",
             ascending=False
@@ -218,3 +209,5 @@ if __name__ == "__main__":
             irrelevant_ids=["BBC002"]
         ).to_string(index=False)
     )
+
+    
