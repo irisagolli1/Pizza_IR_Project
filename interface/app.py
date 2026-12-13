@@ -118,7 +118,8 @@ def card(row, query=""):
         "time": minutes(row["cooking_time"]),
         "difficulty": difficulty_label(row["difficulty"]),
         "diets": diet_labels(row.get("dietary_categories")),
-        "snippet": make_snippet(row, query) if query else "",
+        # without a query, the snippet is the start of the description
+        "snippet": make_snippet(row, query),
     }
 
 
@@ -163,9 +164,39 @@ def home():
     return render_template("home.html", featured=featured, examples=EXAMPLES)
 
 
+def all_recipes():
+    """Every recipe, for browsing without a query.
+
+    The sources are interleaved (BBC001, GBC001, JAM001, BBC002, ...),
+    so the first page shows recipes from all three websites."""
+    data = engine.data.reset_index(drop="id" in engine.data.columns)
+    number = data["id"].str[3:].astype(int)
+    return data.assign(number=number).sort_values(["number", "id"])
+
+
+def filter_recipes(data, max_time, difficulty, diet):
+    """The same filters as the search engine, for browse mode."""
+    if max_time is not None:
+        data = data[data["cooking_time"] <= max_time]
+    if difficulty:
+        data = data[
+            data["difficulty"].fillna("").str.strip().str.lower()
+            == difficulty.strip().lower()
+        ]
+    if diet:
+        data = data[
+            [
+                engine.matches_diet(categories, diet)
+                for categories in data["dietary_categories"]
+            ]
+        ]
+    return data
+
+
 @app.route("/search")
 def search():
-    query = request.args.get("q", "").strip() or "pizza"
+    # an empty search lists every recipe (browse mode)
+    query = request.args.get("q", "").strip()
     max_time = request.args.get("time", type=int)
     difficulty = request.args.get("difficulty") or None
     diet = request.args.get("diet") or None
@@ -189,24 +220,27 @@ def search():
     ]
 
     everything = len(recipes)
-    results = engine.search(
-        query,
-        max_time=max_time,
-        difficulty=difficulty,
-        dietary=diet,
-        top_k=everything,
-        relevant_ids=relevant_ids,
-        irrelevant_ids=irrelevant_ids,
-    )
-
-    # counts shown next to each filter option
-    # (results of the query without filters)
-    unfiltered = engine.search(
-        query,
-        top_k=everything,
-        relevant_ids=relevant_ids,
-        irrelevant_ids=irrelevant_ids,
-    )
+    if query or relevant_ids or irrelevant_ids:
+        results = engine.search(
+            query,
+            max_time=max_time,
+            difficulty=difficulty,
+            dietary=diet,
+            top_k=everything,
+            relevant_ids=relevant_ids,
+            irrelevant_ids=irrelevant_ids,
+        )
+        # counts shown next to each filter option
+        # (results of the query without filters)
+        unfiltered = engine.search(
+            query,
+            top_k=everything,
+            relevant_ids=relevant_ids,
+            irrelevant_ids=irrelevant_ids,
+        )
+    else:
+        unfiltered = all_recipes()
+        results = filter_recipes(unfiltered, max_time, difficulty, diet)
     counts = {
         "time": {
             limit: int((unfiltered["cooking_time"] <= limit).sum())
@@ -290,7 +324,13 @@ def recipe(recipe_id):
     keywords = text_value(row.get("keywords")) or text_value(
         row.get("recipe_category")
     )
-    r["keywords"] = [k.strip() for k in keywords.split(",") if k.strip()][:8]
+    # skip keywords that repeat what the page already shows
+    shown = {"pizza", "pizzas", text_value(row["difficulty"]).lower()}
+    r["keywords"] = [
+        k.strip()
+        for k in keywords.split(",")
+        if k.strip() and k.strip().lower() not in shown
+    ][:8]
 
     back = (
         request.referrer

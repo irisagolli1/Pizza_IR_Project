@@ -78,7 +78,7 @@
             <!-- Results -->
             <section class="results">
                 <span class="kicker">Search results</span>
-                <h1>{{ total }} recipe{{ '' if total == 1 else 's' }} for <span>“{{ query }}”</span></h1>
+                <h1>{% if query %}{{ total }} recipe{{ '' if total == 1 else 's' }} for <span>“{{ query }}”</span>{% elif max_time or difficulty or diet or n_relevant or n_irrelevant %}{{ total }} recipe{{ '' if total == 1 else 's' }}{% else %}All <span>{{ total }}</span> recipes{% endif %}</h1>
 
                 {% if n_relevant or n_irrelevant %}
                 <div class="refined">
