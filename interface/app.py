@@ -10,6 +10,7 @@ It connects the three parts of the project:
     snippets/snippets.py           (Sofia) snippets with highlighted words
 """
 
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlencode
@@ -26,6 +27,7 @@ from snippets.snippets import (  # noqa: E402
     ingredient_list,
     is_section_header,
     make_snippet,
+    normalise,
     query_terms,
     text_value,
 )
@@ -193,36 +195,124 @@ def filter_recipes(data, max_time, difficulty, diet):
     return data
 
 
-@app.route("/search")
-def search():
-    # an empty search lists every recipe (browse mode)
-    query = request.args.get("q", "").strip()
-    max_time = request.args.get("time", type=int)
-    difficulty = request.args.get("difficulty") or None
-    diet = request.args.get("diet") or None
-    page = max(1, request.args.get("page", 1, type=int))
+# Words that negate the next word of a query: "without tomato", "no meat".
+# The search engine removes them as stop words, so on its own it would
+# search for "tomato". The interface handles them as a Boolean NOT.
+NEGATIONS = {"without", "no", "not", "except", "minus"}
+JOINERS = {"and", "or", "nor"}  # "without tomato or olives"
 
+
+def split_query(query):
+    """'pizza without tomato or olives' -> ('pizza', {'tomato', 'olive'}).
+
+    A word after a negation (or written as -word) is excluded instead of
+    searched for. Words are compared in the snippets' simple singular form,
+    so "tomato" also excludes "tomatoes"."""
+    words = query.split()
+    keep, exclude = [], set()
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word.lower() in NEGATIONS and i + 1 < len(words):
+            exclude.add(normalise(words[i + 1]))
+            i += 2
+            # "without tomato and olives": the joined words are excluded too
+            while (
+                i + 1 < len(words)
+                and words[i].lower() in JOINERS
+            ):
+                exclude.add(normalise(words[i + 1]))
+                i += 2
+        elif word.startswith("-") and len(word) > 1:
+            exclude.add(normalise(word[1:]))
+            i += 1
+        else:
+            keep.append(word)
+            i += 1
+    return " ".join(keep), {w for w in exclude if w}
+
+
+def recipe_words(row):
+    """Every word of a recipe's title, description and ingredients.
+
+    "olive oil" is left out, so "without olives" does not remove every
+    recipe that uses olive oil. Hyphens split words ("tomato-based")."""
+    text = " ".join(
+        [text_value(row["title"]), text_value(row["description"])]
+        + ingredient_list(row["ingredients"])
+    ).lower()
+    text = re.sub(r"olive[\s-]+oil", " ", text)
+    return {normalise(w) for w in re.findall(r"[a-zà-ÿ0-9]+", text)}
+
+
+WORDS = {row["id"]: recipe_words(row) for _, row in recipes.iterrows()}
+
+
+def drop_excluded(data, exclude):
+    """Remove the recipes that contain an excluded word."""
+    if not exclude:
+        return data
+    return data[[not (exclude & WORDS[rid]) for rid in data["id"]]]
+
+
+def read_search(args):
+    """The query, filters and votes of a search, from the URL.
+
+    "query" is what the search engine looks for; "exclude" holds the
+    words after "without", "no", ... (see split_query)."""
+    query, exclude = split_query(args.get("q", "").strip())
     # relevance feedback: radio buttons named vote-<recipe id>
     votes = {
         key[5:]: value
-        for key, value in request.args.items()
+        for key, value in args.items()
         if key.startswith("vote-")
     }
-    relevant_ids = [
-        rid
-        for rid, vote in votes.items()
-        if vote == "relevant" and rid in recipes.index
-    ]
-    irrelevant_ids = [
-        rid
-        for rid, vote in votes.items()
-        if vote == "not-relevant" and rid in recipes.index
-    ]
+    return {
+        # an empty search lists every recipe (browse mode)
+        "query": query,
+        "exclude": exclude,
+        "max_time": args.get("time", type=int),
+        "difficulty": args.get("difficulty") or None,
+        "diet": args.get("diet") or None,
+        "votes": votes,
+        "relevant_ids": [
+            rid
+            for rid, vote in votes.items()
+            if vote == "relevant" and rid in recipes.index
+        ],
+        "irrelevant_ids": [
+            rid
+            for rid, vote in votes.items()
+            if vote == "not-relevant" and rid in recipes.index
+        ],
+    }
+
+
+def search_context(args):
+    """The part of a search URL that a recipe page carries along,
+    so it can go back to the same results and find similar recipes."""
+    keep = ("q", "time", "difficulty", "diet")
+    return {
+        key: value
+        for key, value in args.items()
+        if value and (key in keep or key.startswith("vote-"))
+    }
+
+
+@app.route("/search")
+def search():
+    s = read_search(request.args)
+    query = request.args.get("q", "").strip()  # as typed, for the page
+    wanted, exclude = s["query"], s["exclude"]
+    max_time, difficulty, diet = s["max_time"], s["difficulty"], s["diet"]
+    votes = s["votes"]
+    relevant_ids, irrelevant_ids = s["relevant_ids"], s["irrelevant_ids"]
+    page = max(1, request.args.get("page", 1, type=int))
 
     everything = len(recipes)
-    if query or relevant_ids or irrelevant_ids:
+    if wanted or relevant_ids or irrelevant_ids:
         results = engine.search(
-            query,
+            wanted,
             max_time=max_time,
             difficulty=difficulty,
             dietary=diet,
@@ -233,7 +323,7 @@ def search():
         # counts shown next to each filter option
         # (results of the query without filters)
         unfiltered = engine.search(
-            query,
+            wanted,
             top_k=everything,
             relevant_ids=relevant_ids,
             irrelevant_ids=irrelevant_ids,
@@ -241,6 +331,8 @@ def search():
     else:
         unfiltered = all_recipes()
         results = filter_recipes(unfiltered, max_time, difficulty, diet)
+    results = drop_excluded(results, exclude)
+    unfiltered = drop_excluded(unfiltered, exclude)
     counts = {
         "time": {
             limit: int((unfiltered["cooking_time"] <= limit).sum())
@@ -263,7 +355,7 @@ def search():
     page = min(page, pages)
     first = (page - 1) * PER_PAGE
     shown = results.iloc[first:first + PER_PAGE]
-    cards = [card(recipes.loc[rid], query) for rid in shown["id"]]
+    cards = [card(recipes.loc[rid], wanted) for rid in shown["id"]]
 
     def link(**changes):
         """URL of this search with some parameters changed.
@@ -286,6 +378,7 @@ def search():
     return render_template(
         "list.html",
         query=query,
+        excluded=sorted(exclude),
         cards=cards,
         total=total,
         page=page,
@@ -304,7 +397,45 @@ def search():
         difficulties=DIFFICULTIES,
         diets=DIETS,
         counts=counts,
+        context=search_context(request.args),
     )
+
+
+SIMILAR = 3  # similar recipes shown on a recipe page
+
+
+def similar_recipes(recipe_id, s):
+    """Recipes similar to an opened recipe ("more like this").
+
+    Opening a recipe counts as relevance feedback: Rocchio moves the
+    query toward this recipe (and toward the recipes the user marked as
+    relevant, away from the ones marked as not relevant). Without a
+    query, the recipe itself is the query. The filters still apply."""
+    relevant = [recipe_id] + [
+        rid for rid in s["relevant_ids"] if rid != recipe_id
+    ]
+    irrelevant = [rid for rid in s["irrelevant_ids"] if rid != recipe_id]
+    skip = set(relevant) | set(irrelevant)  # already seen or rejected
+
+    def ranked(**filters):
+        results = engine.search(
+            s["query"],
+            top_k=len(recipes),
+            relevant_ids=relevant,
+            irrelevant_ids=irrelevant,
+            **filters,
+        )
+        results = drop_excluded(results, s["exclude"])
+        return [rid for rid in results["id"] if rid not in skip]
+
+    ids = ranked(
+        max_time=s["max_time"],
+        difficulty=s["difficulty"],
+        dietary=s["diet"],
+    )[:SIMILAR]
+    if len(ids) < SIMILAR:  # the filters leave too few: fill without them
+        ids += [rid for rid in ranked() if rid not in ids]
+    return ids[:SIMILAR]
 
 
 @app.route("/recipe/<recipe_id>")
@@ -332,12 +463,31 @@ def recipe(recipe_id):
         if k.strip() and k.strip().lower() not in shown
     ][:8]
 
-    back = (
-        request.referrer
-        if request.referrer and "/search" in request.referrer
-        else url_for("search", q="pizza")
+    s = read_search(request.args)
+    context = search_context(request.args)
+    similar = [
+        card(recipes.loc[rid], s["query"])
+        for rid in similar_recipes(recipe_id, s)
+    ]
+    back = url_for("search") + ("?" + urlencode(context) if context else "")
+    # the full list of similar recipes: the same search, refined with this
+    # recipe marked as relevant (the same Rocchio feedback as the votes)
+    all_similar = (
+        url_for("search")
+        + "?"
+        + urlencode({**context, "vote-" + recipe_id: "relevant"})
     )
-    return render_template("recipe.html", r=r, back=back)
+    return render_template(
+        "recipe.html",
+        r=r,
+        back=back,
+        all_similar=all_similar,
+        similar=similar,
+        context=context,
+        query=request.args.get("q", "").strip(),
+        feedback=bool(s["relevant_ids"] or s["irrelevant_ids"]),
+        filtered=bool(s["max_time"] or s["difficulty"] or s["diet"]),
+    )
 
 
 if __name__ == "__main__":

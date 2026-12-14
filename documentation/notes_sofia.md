@@ -1,9 +1,10 @@
 ## 1. Great British Chefs Data Collection
 - Source: Great British Chefs
 - Collection URL: https://www.greatbritishchefs.com/collections/pizza-recipes
-- Number of recipes collected: 71
+- Number of recipes collected: 29
 - Collection method: Python, Requests and BeautifulSoup (same approach as the BBC scraper, reusing its helper functions)
 - Finding the recipes: the collection page only shows the first recipes ("Load more" button uses JavaScript), so the scraper also reads the site's yearly sitemaps (sitemap-YEAR-recipes.xml) and keeps the URLs that contain a pizza word (pizza, calzone, focaccia, flatbread, pide...). The URLs found are saved in scraping/gbc_urls.txt
+- Only pizzas: a recipe is kept only if its title says it is a pizza or a dish usually called a pizza (pide, lahmacun, pissaladière, naanza); focaccias and flatbreads are skipped (71 recipes before this rule, 29 after)
 - Polite crawling: robots.txt is respected, 2 seconds between requests
 - Data format: CSV and JSON, same fields as the BBC and Jamie Oliver datasets
 - Recipe IDs: GBC001, GBC002, ... (like BBC001 and JAM001)
@@ -23,12 +24,13 @@
 
 ## 3. Dataset Validation
 - Script: scraping/check_gbc_dataset.py
-- Total recipes: 71
+- Total recipes: 29
 - Duplicate URLs: 0
 - Duplicate titles: 0 (one recipe was published twice, with a "-old" URL; duplicate titles are now removed)
-- Missing values: 12, all in keywords (some pages have no keywords)
-- Cooking time: min [ ], average [ ], max [ ]
-- Difficulty: [Easy n, Medium n, Hard n, Unknown n]
+- Missing values: 5, all in keywords (some pages have no keywords)
+- Cooking time: min 10, mean 78.45, median 60, max 240 minutes
+- Difficulty: Easy 24, Medium 5, Hard 0, Unknown 0
+- Diet: Vegetarian 13, Gluten-free 1, Unknown 15
 
 ## 3b. Recipe Images
 - Script: scraping/collect_images.py -> data/recipe_images.csv (id, image_url)
@@ -57,6 +59,8 @@
 - Filters (one choice each, like the search engine's parameters): cooking time (max_time), difficulty, diet (dietary); the diet counts use the search engine's own matches_diet, so they agree with the filter
 - Relevance feedback: radio buttons named vote-<recipe id> (relevant / not-relevant) -> relevant_ids and irrelevant_ids of search(); the votes are kept in the URL when changing page or filters
 - 10 results per page; the numbers next to the filters are the results of the query without filters
+- Empty search: lists all recipes (sources interleaved: BBC001, GBC001, JAM001, ...), still filterable; feedback works with only the votes
+- Similar recipes on the recipe page ("more like this"): engine.search with relevant_ids = [opened recipe] + the user's relevant votes, irrelevant_ids = the not-relevant votes, same query and filters (filled without filters if fewer than 3); the opened and already-voted recipes are skipped; top 3 shown with snippets. The search (q, filters, votes) is carried in the recipe page URL, so "Back to results" returns to the same results
 - The datasets have no ratings, authors or method steps: the pages show cooking time and difficulty instead of ratings, and link to the original website for the method (with a membership note on Great British Chefs recipes)
 - Photos come from data/recipe_images.csv (templates/photo.html), with the pizza illustration as fallback
 - Design: first prototype in Figma, then HTML and CSS; colours tomato red, cream, basil green, wood brown; fonts DM Serif Display and DM Sans; responsive at 1100px, 760px and 430px

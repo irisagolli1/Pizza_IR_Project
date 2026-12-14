@@ -183,13 +183,13 @@ When official difficulty metadata is unavailable, difficulty is estimated using 
 
 The Great British Chefs collection was retrieved using Python, Requests and BeautifulSoup, with the same approach as the BBC scraper (it reuses its helper functions). Recipe information was extracted from structured JSON-LD metadata.
 
-The pizza collection page only shows the first recipes, because the others are loaded with a "Load more" button (JavaScript). For this reason the crawler also reads the yearly sitemaps of the website (`sitemap-YEAR-recipes.xml`), which list every recipe, and keeps the URLs containing a pizza word (pizza, calzone, focaccia, flatbread, pide, ...). The URLs found are saved in `scraping/gbc_urls.txt`.
+The pizza collection page only shows the first recipes, because the others are loaded with a "Load more" button (JavaScript). For this reason the crawler also reads the yearly sitemaps of the website (`sitemap-YEAR-recipes.xml`), which list every recipe, and keeps the URLs containing a pizza word (pizza, calzone, focaccia, flatbread, pide, ...). The URLs found are saved in `scraping/gbc_urls.txt`. These words also find focaccias and flatbreads, so a recipe is only kept when its title says it is a pizza, or a dish usually called a pizza (pide, lahmacun, pissaladière, naanza).
 
 The crawler checks robots.txt and waits two seconds between recipe page requests.
 
 Food Network was the first choice for the third source, but from Italy foodnetwork.com redirects to the Italian website (foodnetwork.it), so it was replaced by Great British Chefs.
 
-The collected dataset contains **71 recipes**.
+The collected dataset contains **29 recipes**.
 
 Dataset:
 
@@ -203,6 +203,7 @@ Dataset:
 - Difficulty read from the tag shown on each recipe page (Easy, Medium, Hard), or Unknown.
 - Dietary categories decided from the ingredients, in the same format as the Jamie Oliver dataset: "Vegetarian Diet", "Vegan Diet" and "Gluten Free Diet" joined with " | ", or "Unknown" when the recipe contains meat or fish.
 - Recipes without a title, description, ingredients or cooking time are skipped.
+- Recipes whose title is not a pizza (for example focaccias and flatbreads) are skipped.
 - Duplicate URLs and duplicate titles are removed (the same recipe was published twice, once with an "-old" URL).
 
 ### Great British Chefs Dataset Validation
@@ -211,17 +212,17 @@ The dataset is checked with `scraping/check_gbc_dataset.py`.
 
 | Metric | Result |
 |---|---:|
-| Total recipes | 71 |
+| Total recipes | 29 |
 | Duplicate URLs | 0 |
 | Duplicate titles | 0 |
-| Missing values | 12 (keywords only) |
+| Missing values | 5 (keywords only) |
 
 Difficulty distribution:
 
 | Difficulty | Recipes |
 |---|---:|
-| Easy | 58 |
-| Medium | 13 |
+| Easy | 24 |
+| Medium | 5 |
 | Hard | 0 |
 | Unknown | 0 |
 
@@ -245,8 +246,8 @@ The search engine currently indexes:
 |---|---:|
 | BBC Good Food | 40 |
 | Jamie Oliver | 30 |
-| Great British Chefs | 71 |
-| Total | 141 |
+| Great British Chefs | 29 |
+| Total | 99 |
 
 All recipes are indexed within a shared TF-IDF feature space.
 
@@ -315,10 +316,11 @@ The interface is a Flask web application in the `interface/` folder (`app.py`, `
 Pages:
 
 - **Home** (`/`) – search bar, example searches and four recipes to try (one from each website first).
-- **Results** (`/search?q=...`) – results ranked by the search engine, 10 per page, each with its snippet, cooking time, difficulty and dietary categories.
+- **Results** (`/search?q=...`) – an empty search lists all recipes, which can still be filtered. Otherwise, results ranked by the search engine, 10 per page, each with its snippet, cooking time, difficulty and dietary categories.
   - Filters: maximum cooking time (30, 60 or 120 minutes), difficulty (Easy, Medium, Hard) and diet (Vegetarian, Vegan, Gluten-free), one choice each, like the parameters of the search engine. Next to each option, the number of results it would give.
   - Relevance feedback: every result has "Relevant" / "Not relevant" buttons. "Refine results" sends the choices to the search engine, which updates the query with the Rocchio algorithm. The votes are kept when changing page or filters, and "Reset" removes them.
 - **Recipe** (`/recipe/<id>`) – website, title, description, dietary categories, cooking time, difficulty, number of ingredients, the ingredients list (with the section headers of the Jamie Oliver recipes) and a link to the original recipe. The datasets do not contain the method steps, so the page links to the original website for them.
+  - Similar recipes ("more like this"): three recipes similar to the one opened. Opening a recipe counts as relevance feedback: the Rocchio algorithm moves the query toward this recipe (and toward the recipes marked as relevant, away from those marked as not relevant). Without a query, the recipe itself is the query. The filters of the search still apply, and each card shows its snippet with the query words highlighted. The recipe page keeps the search (query, filters and votes) in its URL, so "Back to results" returns to the same results.
 
 Every recipe shows its photo from the original website (see "Recipe Images"), or a pizza illustration when there is none. On Great British Chefs recipes, a note explains that the website may ask for a membership.
 

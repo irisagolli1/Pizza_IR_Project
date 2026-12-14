@@ -58,7 +58,6 @@
                     </div>
                 </div>
 
-                <a href="{{ r.url }}" class="original" target="_blank" rel="noopener">View original recipe ↗</a>
             </div>
         </section>
 
@@ -98,6 +97,36 @@
             </div>
         </section>
 
+        {% if similar %}
+        {# "more like this": Rocchio with this recipe as relevant feedback (app.py, similar_recipes) #}
+        <section class="similar">
+            <span class="kicker">More like this</span>
+            <h2>Similar recipes</h2>
+            <p class="similar-why">
+                {% if query %}Closest to this recipe and to your search “{{ query }}”{% else %}Recipes whose description and ingredients are closest to this one{% endif %}{% if feedback %}, using your feedback{% endif %}{% if filtered %}, with your filters{% endif %}.
+            </p>
+            <div class="similar-grid">
+                {% for r in similar %}
+                <div class="similar-card">
+                    <div class="similar-img">
+                        {% include "photo.html" %}
+                    </div>
+                    <div class="similar-info">
+                        <span class="similar-source">{{ r.source }}</span>
+                        <h3><a href="{{ url_for('recipe', recipe_id=r.id, **context) }}" class="similar-link">{{ r.title_html|safe }}</a></h3>
+                        {% if r.snippet %}<p class="similar-snippet">{{ r.snippet|safe }}</p>{% endif %}
+                        <div class="similar-meta">
+                            {% if r.difficulty %}<span class="level">{{ r.difficulty }}</span>{% endif %}
+                            {% if r.time %}<span class="time">{{ r.time|duration }}</span>{% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <a href="{{ all_similar }}" class="all-similar">See all similar recipes →</a>
+        </section>
+        {% endif %}
+
         <footer>
             <div class="left">
                 <a href="{{ url_for('home') }}" class="footer-logo">Slice<span class="footer-logo-dot"></span></a>
@@ -107,16 +136,16 @@
         </footer>
 
         <script>
-            const section = document.querySelector('.instructions');
+            // slide up the ingredients and the similar recipes when they scroll into view
             const observer = new IntersectionObserver((entries) => {
                 entries.forEach((entry) => {
                     if (entry.isIntersecting) {
-                        section.classList.add('visible');
-                        observer.unobserve(section);
+                        entry.target.classList.add('visible');
+                        observer.unobserve(entry.target);
                     }
                 });
             }, { threshold: 0.15 });
-            observer.observe(section);
+            document.querySelectorAll('.instructions, .similar').forEach((section) => observer.observe(section));
         </script>
     </body>
 </html>

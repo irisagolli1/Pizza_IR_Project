@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{{ query }} – Slice</title>
+        <title>{% if query %}{{ query }} – Slice{% else %}All recipes – Slice{% endif %}</title>
         <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
         <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
         <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
@@ -79,6 +79,7 @@
             <section class="results">
                 <span class="kicker">Search results</span>
                 <h1>{% if query %}{{ total }} recipe{{ '' if total == 1 else 's' }} for <span>“{{ query }}”</span>{% elif max_time or difficulty or diet or n_relevant or n_irrelevant %}{{ total }} recipe{{ '' if total == 1 else 's' }}{% else %}All <span>{{ total }}</span> recipes{% endif %}</h1>
+                {% if excluded %}<p class="excluding">Without: {% for w in excluded %}<span class="tag">{{ w }}</span>{% endfor %}</p>{% endif %}
 
                 {% if n_relevant or n_irrelevant %}
                 <div class="refined">
@@ -122,7 +123,7 @@
                                 <a href="{{ r.url }}" class="website" target="_blank" rel="noopener">{{ r.source }}</a>
                                 <span class="url">{{ r.short_url }}</span>
                             </div>
-                            <h3><a href="{{ url_for('recipe', recipe_id=r.id) }}" class="result-link">{{ r.title_html|safe }}</a></h3>
+                            <h3><a href="{{ url_for('recipe', recipe_id=r.id, **context) }}" class="result-link">{{ r.title_html|safe }}</a></h3>
                             <!-- Google-style snippet, query words highlighted (snippets/snippets.py) -->
                             <p class="snippet">{{ r.snippet|safe }}</p>
                             <div class="tags">

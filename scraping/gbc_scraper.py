@@ -34,6 +34,15 @@ PIZZA_WORDS = re.compile(
     r"pissaladiere|margherita)(-|$)"
 )
 
+# Words that must appear in the TITLE of a recipe to keep it.
+# The URL words above also find focaccias and flatbreads, which are only
+# kept when the title says they are a pizza (or a dish called a pizza).
+PIZZA_TITLE = re.compile(
+    r"pizz|\bpide\b|lahmacun|pissaladi|calzon|naanza|stromboli|"
+    r"sfincione|\bpinsa\b",
+    re.IGNORECASE,
+)
+
 # Words used to decide the dietary categories from the ingredients.
 MEAT_FISH = re.compile(
     r"\b(pepperoni|salami|sausages?|chorizo|ham|prosciutto|bacon|pancetta|"
@@ -371,7 +380,10 @@ def main():
 
         recipe = extract_recipe(url)
 
-        if recipe and is_complete(recipe):
+        if recipe and not PIZZA_TITLE.search(recipe["title"]):
+            print("Skipped (not a pizza):", url)
+
+        elif recipe and is_complete(recipe):
             recipes.append(recipe)
 
         elif recipe:
