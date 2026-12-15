@@ -61,6 +61,10 @@ Each result in the interface shows a short extract of the recipe (a Google-style
 
 Users can mark retrieved recipes as relevant or irrelevant. The Rocchio algorithm uses this feedback to update the original query vector and improve the ranking of subsequent results.
 
+### Similar Recipes and Negated Queries
+
+The recipe page suggests three similar recipes, using the opened recipe as relevance feedback (see section 6). Queries can exclude ingredients with "without", "no", "not", "except" or a minus sign (for example "pizza without tomato"), and an empty search lists all recipes.
+
 ## 3. Data Collection
 
 The project is designed to collect pizza recipes from three online sources:
@@ -309,7 +313,7 @@ The algorithm:
 
 The interface is a Flask web application in the `interface/` folder (`app.py`, `templates/` and `static/`). It connects all the parts of the project:
 
-- the search engine (`search_engine/search.py`) loads the datasets (passed with `dataset_paths`, including Great British Chefs when it has been collected), ranks the recipes with TF-IDF and cosine similarity and applies the filters;
+- the search engine (`search_engine/search.py`) loads the datasets (passed with `dataset_paths`), ranks the recipes with TF-IDF and cosine similarity and applies the filters;
 - the relevance feedback (`relevance_feedback/rocchio.py`) is used by the search engine when the user marks results;
 - the snippets (`snippets/snippets.py`) are generated for every result.
 
@@ -431,7 +435,7 @@ These technical tests establish functional correctness but do not constitute a f
 
 ### Requirements
 
-- A Python version compatible with requirements.txt
+- Python 3.10 or newer (tested with Python 3.11, 3.12 and 3.13)
 - pip
 - Git
 
@@ -565,22 +569,18 @@ python interface/app.py
 
 Then open http://127.0.0.1:5000 in the browser.
 
-The application uses the BBC Good Food, Jamie Oliver and (once collected) Great British Chefs datasets.
+The application uses the BBC Good Food, Jamie Oliver and Great British Chefs datasets (99 recipes).
 
 ## 12. Project Evaluation
 
-The completed system will be evaluated by three students.
+The system was evaluated by three students from the class, who were not involved in the project. After a short explanation of the system, each user completed the same tasks: searching for a recipe with and without a certain ingredient, refining the results with relevance feedback, using the filters, and browsing the interface.
 
-The evaluation will consider:
+They reported two problems, both fixed:
 
-- Search functionality.
-- Relevance of retrieved recipes.
-- Filtering functionality.
-- Usefulness of result snippets.
-- Relevance feedback.
-- Overall user experience.
+- Searching "without tomato" returned recipes with tomato, because the search engine drops "without" as a stop word. Words after "without", "no", "not" or "except" now exclude the recipes that contain them.
+- The recipe page had two buttons leading to the same original page. Only the "Read the method" button remains.
 
-The observations and feedback from the three students will be included in the final project report.
+One user also thought the relevance feedback bar looked like a search field, so it was redesigned as a tip with an icon and a title. All other tasks were completed without problems. The full evaluation is described in the final project report.
 
 ## 13. Project Contributors
 
