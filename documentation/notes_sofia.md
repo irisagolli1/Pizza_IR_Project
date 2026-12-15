@@ -1,3 +1,5 @@
+Author: Sofia Mamone
+
 ## 1. Great British Chefs Data Collection
 - Source: Great British Chefs
 - Collection URL: https://www.greatbritishchefs.com/collections/pizza-recipes
